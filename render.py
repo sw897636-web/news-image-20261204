@@ -63,37 +63,37 @@ def draw_centered(draw, cx, y, text, fnt, fill):
 # ---------------------------------------------------------------- icons
 # Each icon draws inside a box centred at (cx, cy) with half-size s.
 # All shapes are simple bold primitives so they read at 300px wide.
+# Unified strokes: every icon is drawn at the same half-size (s=52) with
+# the same primary (LW) and secondary (LW_THIN) stroke widths.
+LW = 9
+LW_THIN = 6
 
 def icon_gavel(d, cx, cy, s, col):
-    # head: compact bar tilted -20 deg; handle: thick line from head centre
-    # down-right; sound base: small bar below-left
-    import math
-    ang = math.radians(-20)
-    hx, hy = cx - s * 0.1, cy - s * 0.32
-    hw, hh = s * 0.62, s * 0.2
-    corners = []
-    for dx, dy in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]:
-        rx = dx * math.cos(ang) - dy * math.sin(ang)
-        ry = dx * math.sin(ang) + dy * math.cos(ang)
-        corners.append((hx + rx, hy + ry))
-    d.polygon(corners, fill=col)
-    # handle starts under the head centre and runs down-right
-    d.line([(hx + s * 0.08, hy + s * 0.14), (cx + s * 0.5, cy + s * 0.62)],
-           fill=col, width=max(8, int(s * 0.2)))
-    # sound base
-    d.rounded_rectangle([cx - s * 0.78, cy + s * 0.6, cx - s * 0.08,
-                         cy + s * 0.8], radius=int(s * 0.06), fill=col)
+    # A judge's gavel, axis-aligned so it reads at a glance: a horizontal
+    # cylindrical head with end bands, a handle through its centre, and a
+    # flat sound block below. (The old tilted-bar version read as a hammer.)
+    # head: horizontal cylinder (rounded bar) with two band lines
+    hx0, hy0 = cx - s * 0.72, cy - s * 0.52
+    hx1, hy1 = cx + s * 0.72, cy - s * 0.16
+    d.rounded_rectangle([hx0, hy0, hx1, hy1], radius=int(s * 0.14), fill=col)
+    for bx in (cx - s * 0.52, cx + s * 0.52):
+        d.line([(bx, hy0 + 2), (bx, hy1 - 2)], fill=PAPER, width=LW_THIN)
+    # handle: from the head centre straight down to the sound block
+    d.line([(cx, hy1), (cx, cy + s * 0.6)], fill=col, width=LW)
+    # sound block: flat rounded base
+    d.rounded_rectangle([cx - s * 0.55, cy + s * 0.62, cx + s * 0.55,
+                         cy + s * 0.82], radius=int(s * 0.06), fill=col)
 
 
 def icon_chart_down(d, cx, cy, s, col):
     # axes + descending line + down arrowhead
     d.line([(cx - s * 0.85, cy + s * 0.7), (cx + s * 0.85, cy + s * 0.7)],
-           fill=col, width=max(5, int(s * 0.1)))
+           fill=col, width=LW)
     d.line([(cx - s * 0.85, cy + s * 0.7), (cx - s * 0.85, cy - s * 0.75)],
-           fill=col, width=max(5, int(s * 0.1)))
+           fill=col, width=LW)
     pts = [(cx - s * 0.7, cy - s * 0.55), (cx - s * 0.25, cy - s * 0.25),
            (cx + s * 0.15, cy - s * 0.35), (cx + s * 0.6, cy + s * 0.35)]
-    d.line(pts, fill=RED, width=max(7, int(s * 0.16)), joint="curve")
+    d.line(pts, fill=RED, width=LW, joint="curve")
     ax, ay = pts[-1]
     d.polygon([(ax, ay + s * 0.32), (ax - s * 0.3, ay - s * 0.05),
                (ax + s * 0.3, ay - s * 0.05)], fill=RED)
@@ -108,13 +108,13 @@ def icon_lock_db(d, cx, cy, s, col):
     d.ellipse([cx - s * 0.55, cy + s * 0.2, cx + s * 0.55, cy + s * 0.68],
               fill=col)
     d.line([(cx - s * 0.55, cy - s * 0.05), (cx + s * 0.55, cy - s * 0.05)],
-           fill=PAPER, width=max(4, int(s * 0.08)))
+           fill=PAPER, width=LW_THIN)
     d.line([(cx - s * 0.55, cy + s * 0.32), (cx + s * 0.55, cy + s * 0.32)],
-           fill=PAPER, width=max(4, int(s * 0.08)))
+           fill=PAPER, width=LW_THIN)
     # single clean crack zigzag down the centre of the cylinder
     d.line([(cx, cy - s * 0.72), (cx - s * 0.14, cy - s * 0.25),
             (cx + s * 0.1, cy + s * 0.08), (cx - s * 0.08, cy + s * 0.48)],
-           fill=RED, width=max(6, int(s * 0.12)))
+           fill=RED, width=LW)
 
 
 def icon_shield_missile(d, cx, cy, s, col):
@@ -132,7 +132,7 @@ def icon_shield_missile(d, cx, cy, s, col):
     for dx, dy in [(-0.75, -0.45), (0.8, -0.6), (0.85, 0.25), (-0.8, 0.35)]:
         d.line([(cx + dx * s, cy + dy * s),
                 (cx + dx * s * 1.3, cy + dy * s * 1.3)],
-               fill=RED, width=max(5, int(s * 0.1)))
+               fill=RED, width=LW)
 
 
 def icon_sun_thermo(d, cx, cy, s, col):
@@ -146,7 +146,7 @@ def icon_sun_thermo(d, cx, cy, s, col):
         y1 = cy - s * 0.45 + math.sin(a) * s * 0.45
         x2 = cx - s * 0.5 + math.cos(a) * s * 0.68
         y2 = cy - s * 0.45 + math.sin(a) * s * 0.68
-        d.line([(x1, y1), (x2, y2)], fill=RED, width=max(5, int(s * 0.1)))
+        d.line([(x1, y1), (x2, y2)], fill=RED, width=LW)
     # thermometer
     tx = cx + s * 0.42
     d.rounded_rectangle([tx - s * 0.16, cy - s * 0.55, tx + s * 0.16,
@@ -186,15 +186,15 @@ def icon_plane(d, cx, cy, s, col):
     # motion lines behind the tail, same colour as the plane
     for yy in [-0.35, 0.0, 0.35]:
         d.line([(cx - s * 1.02, cy + yy * s), (cx - s * 0.86, cy + yy * s)],
-               fill=col, width=max(4, int(s * 0.08)))
+               fill=col, width=LW_THIN)
 
 
 def icon_tv(d, cx, cy, s, col):
     # TV screen + antenna + warning triangle with "!"
     d.line([(cx - s * 0.3, cy - s * 0.55), (cx - s * 0.55, cy - s * 0.85)],
-           fill=col, width=max(5, int(s * 0.1)))
+           fill=col, width=LW)
     d.line([(cx + s * 0.1, cy - s * 0.55), (cx + s * 0.4, cy - s * 0.85)],
-           fill=col, width=max(5, int(s * 0.1)))
+           fill=col, width=LW)
     d.rounded_rectangle([cx - s * 0.8, cy - s * 0.55, cx + s * 0.8,
                          cy + s * 0.55], radius=int(s * 0.12), fill=col)
     d.rectangle([cx - s * 0.62, cy - s * 0.38, cx + s * 0.62, cy + s * 0.38],
@@ -219,25 +219,32 @@ ICONS = {
 }
 
 # ---------------------------------------------------------------- stories
-# (date_label, date_colour, region, title, fact, icon)
+# (date_label, date_colour, region, title, fact, icon, col_span)
+# v3: Bitcoin is the headline (2 cells wide) — the day's biggest story
+# worldwide, with clean verified figures. The US-UK levy item is dropped:
+# a statement of "concern" with no decision, the weakest of the eight, and
+# a 2-wide headline leaves 6 slots in a 4x2 grid. Order is by importance.
 STORIES = [
-    ("FRI · HONG KONG", RED, "CHOI MURDER VERDICT",
-     "Ex-husband, father, brother guilty; life terms", "gavel"),
     ("FRI · MARKETS", RED, "BITCOIN TWO-YEAR LOW",
-     "$51,575 — down over 10% in 24h", "chart"),
-    ("FRI · AUSTRALIA", RED, "WOOLWORTHS HACK",
-     "Up to 14m customers' data exposed", "lock"),
-    ("FRI · SAUDI ARABIA", RED, "MISSILE OVER RIYADH",
-     "Saudi defences intercept cruise missile", "shield"),
-    ("FRI · AUSTRALIA", RED, "SYDNEY 41.7°C",
-     "Total fire ban across greater Sydney", "sun"),
+     "$51,575 — down over 10% in 24h; two-year low as AI encryption fears bite",
+     "chart", 2),
     ("FRI · INDONESIA", RED, "PAPUA RIOTS",
-     "Dozens killed; police put toll at 62", "flame"),
+     "Dozens killed; police put toll at 62", "flame", 1),
+    ("FRI · HONG KONG", RED, "CHOI MURDER VERDICT",
+     "Ex-husband, father, brother guilty; life terms", "gavel", 1),
+    ("FRI · AUSTRALIA", RED, "WOOLWORTHS HACK",
+     "Up to 14m customers' data exposed", "lock", 1),
+    ("FRI · SAUDI ARABIA", RED, "MISSILE OVER RIYADH",
+     "Saudi defences intercept cruise missile", "shield", 1),
+    ("FRI · AUSTRALIA", RED, "SYDNEY 41.7°C",
+     "Total fire ban across greater Sydney", "sun", 1),
     ("THU NIGHT · VENEZUELA", GREY_BLOCK, "GONZÁLEZ RETURNS",
-     "Exiled opposition leader landed in Caracas", "plane"),
-    ("FRI · UK / US", RED, "US WARNS UK ON BBC LEVY",
-     "State Dept 'concerned' at plan to tax streaming to fund BBC", "tv"),
+     "Exiled opposition leader landed in Caracas", "plane", 1),
 ]
+
+# (row, col, span, story_index): headline spans cols 0-1 of row 0.
+LAYOUT = [(0, 0, 2, 0), (0, 2, 1, 1), (0, 3, 1, 2),
+          (1, 0, 1, 3), (1, 1, 1, 4), (1, 2, 1, 5), (1, 3, 1, 6)]
 
 
 def render(path):
@@ -254,22 +261,29 @@ def render(path):
                   F_SANS(21), (176, 190, 214))
     d.rectangle([0, 168, W, 172], fill=RED)
 
-    # ---- grid 2 rows x 4 cols
+    # ---- grid: 2 rows x 4 cols; the headline spans 2 columns.
+    # Fixed cell structure: tag, icon zone (fixed height, icon centred),
+    # title at a fixed top per row, fact below. Title tops therefore align
+    # exactly within each row (v2 bottom-anchored the block, which is what
+    # pushed same-row titles ~30px/~90px apart).
     gx, gy = 0, 172
     cw, ch = W // 4, 360
     pad = 12
-    for idx, (datelabel, dcol, title, fact, icon) in enumerate(STORIES):
-        row, col = divmod(idx, 4)
+    TITLE_Y = 158   # title top, relative to the cell top; same for all cells
+    ICON_CY = 100   # icon centre, relative to the cell top
+    for row, col, span, idx in LAYOUT:
+        datelabel, dcol, title, fact, icon, _sp = STORIES[idx]
         x0, y0 = gx + col * cw, gy + row * ch
+        cell_w = span * cw
         # cell dividers
         if col > 0:
             d.line([(x0, y0 + 8), (x0, y0 + ch - 8)], fill=CELL_RULE, width=1)
         if row > 0:
-            d.line([(x0 + 8, y0), (x0 + cw - 8, y0)], fill=CELL_RULE, width=1)
+            d.line([(x0 + 8, y0), (x0 + cell_w - 8, y0)], fill=CELL_RULE, width=1)
         # date block, top-left; shrink the font until the block fits
         # inside its own cell (the Venezuela label overflows at 19px)
         f_date = F_SANS_B(19)
-        while (f_date.getlength(datelabel) + 18 > cw - 2 * pad
+        while (f_date.getlength(datelabel) + 18 > cell_w - 2 * pad
                and f_date.size > 14):
             f_date = F_SANS_B(f_date.size - 1)
         tw = f_date.getlength(datelabel)
@@ -278,20 +292,24 @@ def render(path):
                     fill=dcol)
         d.text((x0 + pad + 9, y0 + 12 + 16), datelabel, font=f_date,
                fill=WHITE, anchor="lm")
-        # icon
-        icx, icy = x0 + cw // 2, y0 + 52 + 58
+        # icon: fixed zone, centred (same size in every cell, headline too)
+        icx, icy = x0 + cell_w // 2, y0 + ICON_CY
         ICONS[icon](d, icx, icy, 52, NAVY)
-        # title (up to 2 lines) + fact (up to 3 lines), bottom-anchored
-        # so every cell's text block ends on the same line
-        f_title = F_SANS_B(29)
+        # title at a fixed top so same-row titles align; the headline title
+        # is ~30% larger (38px vs 29px)
+        if span > 1:
+            f_title = F_SANS_B(38)
+            title_lh = 44
+        else:
+            f_title = F_SANS_B(29)
+            title_lh = 34
         f_fact = F_SANS(23)
-        title_lines = wrap(title, f_title, cw - 2 * pad)
-        fact_lines = wrap(fact, f_fact, cw - 2 * pad)
-        block_h = len(title_lines) * 34 + 6 + len(fact_lines) * 28
-        ty = y0 + 348 - block_h
+        title_lines = wrap(title, f_title, cell_w - 2 * pad)
+        fact_lines = wrap(fact, f_fact, cell_w - 2 * pad)
+        ty = y0 + TITLE_Y
         for line in title_lines:
             d.text((x0 + pad, ty), line, font=f_title, fill=INK)
-            ty += 34
+            ty += title_lh
         fy = ty + 6
         for line in fact_lines:
             d.text((x0 + pad, fy), line, font=f_fact, fill=GREY_TEXT)
