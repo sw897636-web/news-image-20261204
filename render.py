@@ -224,19 +224,19 @@ STORIES = [
     ("FRI · HONG KONG", RED, "CHOI MURDER VERDICT",
      "Ex-husband, father, brother guilty; life terms", "gavel"),
     ("FRI · MARKETS", RED, "BITCOIN TWO-YEAR LOW",
-     "$51,575 as AI encryption fears bite", "chart"),
+     "$51,575 — down over 10% in 24h", "chart"),
     ("FRI · AUSTRALIA", RED, "WOOLWORTHS HACK",
      "Up to 14m customers' data exposed", "lock"),
     ("FRI · SAUDI ARABIA", RED, "MISSILE OVER RIYADH",
      "Saudi defences intercept cruise missile", "shield"),
     ("FRI · AUSTRALIA", RED, "SYDNEY 41.7°C",
-     "Total fire ban as heat hits 41.7°C", "sun"),
+     "Total fire ban across greater Sydney", "sun"),
     ("FRI · INDONESIA", RED, "PAPUA RIOTS",
      "Dozens killed; police put toll at 62", "flame"),
     ("THU NIGHT · VENEZUELA", GREY_BLOCK, "GONZÁLEZ RETURNS",
      "Exiled opposition leader landed in Caracas", "plane"),
     ("FRI · UK / US", RED, "US WARNS UK ON BBC LEVY",
-     "Washington warns UK over streaming levy", "tv"),
+     "State Dept 'concerned' at plan to tax streaming to fund BBC", "tv"),
 ]
 
 
