@@ -241,7 +241,7 @@ STORIES = [
 
 
 def render(path):
-    img = Image.new("RGB", (W, H), PAPER)
+    img = Image.new("RGBA", (W, H), PAPER + (255,))
     d = ImageDraw.Draw(img)
 
     # ---- header band
@@ -256,7 +256,7 @@ def render(path):
 
     # ---- grid 2 rows x 4 cols
     gx, gy = 0, 172
-    cw, ch = W // 4, 400
+    cw, ch = W // 4, 360
     pad = 12
     for idx, (datelabel, dcol, title, fact, icon) in enumerate(STORIES):
         row, col = divmod(idx, 4)
@@ -266,8 +266,12 @@ def render(path):
             d.line([(x0, y0 + 8), (x0, y0 + ch - 8)], fill=CELL_RULE, width=1)
         if row > 0:
             d.line([(x0 + 8, y0), (x0 + cw - 8, y0)], fill=CELL_RULE, width=1)
-        # date block, top-left
+        # date block, top-left; shrink the font until the block fits
+        # inside its own cell (the Venezuela label overflows at 19px)
         f_date = F_SANS_B(19)
+        while (f_date.getlength(datelabel) + 18 > cw - 2 * pad
+               and f_date.size > 14):
+            f_date = F_SANS_B(f_date.size - 1)
         tw = f_date.getlength(datelabel)
         bw = int(tw) + 18
         d.rectangle([x0 + pad, y0 + 12, x0 + pad + bw, y0 + 12 + 32],
@@ -277,29 +281,50 @@ def render(path):
         # icon
         icx, icy = x0 + cw // 2, y0 + 52 + 58
         ICONS[icon](d, icx, icy, 52, NAVY)
-        # title (up to 2 lines)
+        # title (up to 2 lines) + fact (up to 3 lines), bottom-anchored
+        # so every cell's text block ends on the same line
         f_title = F_SANS_B(29)
-        ty = y0 + 196
-        for line in wrap(title, f_title, cw - 2 * pad):
+        f_fact = F_SANS(23)
+        title_lines = wrap(title, f_title, cw - 2 * pad)
+        fact_lines = wrap(fact, f_fact, cw - 2 * pad)
+        block_h = len(title_lines) * 34 + 6 + len(fact_lines) * 28
+        ty = y0 + 348 - block_h
+        for line in title_lines:
             d.text((x0 + pad, ty), line, font=f_title, fill=INK)
             ty += 34
-        # fact (up to 3 lines)
-        f_fact = F_SANS(23)
         fy = ty + 6
-        for line in wrap(fact, f_fact, cw - 2 * pad):
+        for line in fact_lines:
             d.text((x0 + pad, fy), line, font=f_fact, fill=GREY_TEXT)
             fy += 28
 
     # ---- footer
-    fy = 976
-    d.line([(0, fy), (W, fy)], fill=RULE, width=1)
-    f_foot = F_SANS(17)
-    d.text((12, fy + 8), "BTC $51,575 · Brent $92.10 (Fri morning)",
-           font=f_foot, fill=INK)
-    d.text((12, fy + 28),
+    d.line([(0, 892), (W, 892)], fill=RULE, width=1)
+    # numbers bar (full-bleed navy); the old ticker line is folded in
+    # here, so its BTC/Brent figures are not repeated anywhere else
+    d.rectangle([0, 904, W, 972], fill=NAVY)
+    f_lab = F_SANS_B(14)
+    lab = "THE DAY IN NUMBERS"
+    lab_w = f_lab.getlength(lab)
+    d.text((16, 938), lab, font=f_lab, fill=CREAM, anchor="lm")
+    figures = ("BTC $51,575  ·  Brent $92.10  ·  Sydney 41.7°C  ·  "
+               "Papua toll 62  ·  Woolworths 14m customers")
+    f_fig = F_SANS_B(20)
+    while (16 + lab_w + 18 + f_fig.getlength(figures) > W - 16
+           and f_fig.size > 15):
+        f_fig = F_SANS_B(f_fig.size - 1)
+    d.text((16 + lab_w + 18, 938), figures, font=f_fig, fill=WHITE,
+           anchor="lm")
+    # sources line, well inside the frame
+    d.text((16, 984),
            "Sources: BBC · Reuters · RTHK · SCMP · Guardian · ABC · "
            "Al Jazeera · SMH · detikNews",
-           font=f_foot, fill=GREY_TEXT)
+           font=F_SANS(17), fill=GREY_TEXT)
+
+    # rounded corners on the whole card, so no display can clip them
+    mask = Image.new("L", (W, H), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle([0, 0, W, H], radius=28, fill=255)
+    img.putalpha(mask)
 
     img.save(path, "PNG", optimize=True)
 
