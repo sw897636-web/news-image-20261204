@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the one-day world news image for Friday 4 December 2026 — v4.
+"""Render the one-day world news image for Friday 4 December 2026 — v5.
 
 Champion-structure rebuild (structure only, not their words or art):
 masthead > FRIDAY IN NUMBERS strip > 13 numbered stories > world map
@@ -7,6 +7,14 @@ with numbered pins > ALSO ON list > DATE CHECK footer with badge legend.
 1024x1024, Pillow + DejaVu, deterministic, offline. Every figure on the
 image was verified against a public source (see STORIES / ALSO_ON /
 DATE_CHECK notes below); unverifiable figures were left out.
+v5 = Quick's 17/25 REWORK fixes on v4: González (Thu-night landing,
+no Friday address) demoted to ALSO ON, Italy's verified 24-hour
+general strike promoted to #13; Bitcoin reframed to the day's own two
+prices ($51,575 at dawn, $42,000 low); KOSPI corrected to the verified
++3% intraday / −5% close (Yonhap); ALSO ON trimmed 12 → 8 and fonts
+enlarged across body/why/source/footer/legend for 300px legibility.
+Also fixes two silent v4 truncations: story 6's title lost "DAWN"
+(3 lines capped to 2) and story 5's why lost "Dec".
 Run: python3 render.py [output-path]  (default: entry.png next to this file)
 """
 import math
@@ -310,12 +318,20 @@ ICONS = {
 
 # ---------------------------------------------------------------- stories
 # (num, date, region, field, title, fact, why, source, badge, icon)
-# date: "FRI" (red chip) or "THU NIGHT" (grey chip).
+# date: "FRI" (red chip) — every main story is a Friday event.
 # Every figure verified: v3's 7 from the Dec 4 brief (BBC/Reuters/SMH/
 # police spokesman/company statement); the 6 new ones verified by web
 # search 2026-12-05 (Reuters/The Hindu/IRGC via Al Jazeera/Nikkei/KCNA/
 # BLS via Reuters). Riyadh missile = the Houthi cruise missile, second
 # night running (Al Jazeera Dec 4 live).
+# v5 (Quick 17/25 REWORK): González demoted to ALSO ON — he landed
+# Thursday night and gave no Friday address (AP/AFP/Le Temps all agree
+# he made no statement); Italy's verified 24-hour general strike
+# promoted to #13 (US Embassy Rome alert). Bitcoin reframed to the
+# day's own two prices: $51,575 at 05:45 GMT (BBC) and the $42,000 low
+# (Binance/Finnhub daily candle) — Quick's "11% since Thursday's
+# close" does NOT hold: Thursday's close was $52,853, so $51,575 is
+# only 2.4% below it; the 11% was Dec 3's own intraday drop (CoinDesk).
 STORIES = [
     (1, "FRI", "UKRAINE", "WAR",
      "KYIV MOURNS ITS 13 DEAD",
@@ -334,16 +350,16 @@ STORIES = [
      "IRGC via Al Jazeera · CBS", "CLAIM", "mine"),
     (4, "FRI", "GLOBAL", "MARKETS",
      "BITCOIN TWO-YEAR LOW",
-     "$51,575 — down over 10% in 24h",
-     "Quantum fears hit crypto wallets",
-     "BBC", "CONFIRMED", "chart"),
+     "$51,575 at dawn — $42,000 by night",
+     "Quantum-code fears keep hitting crypto wallets",
+     "BBC · Binance", "CONFIRMED", "chart"),
     (5, "FRI", "PHILIPPINES", "POLITICS",
      "SARA DUTERTE TAKES THE STAND",
      "VP testifies at her own impeachment trial",
-     "Verdict due before Congress breaks on 18 Dec",
+     "Verdict due before 18 Dec break",
      "Philstar · Nikkei", "CONFIRMED", "gavel"),
     (6, "FRI", "N. KOREA", "POLITICS",
-     "KIM BACK HOME BY TRAIN AT DAWN",
+     "KIM HOME BY TRAIN AT DAWN",
      "Returns from his first state visit to China",
      "Ties with Beijing 'on a higher stage'",
      "KCNA · Reuters", "OFFICIAL", "train"),
@@ -377,11 +393,11 @@ STORIES = [
      "Dozens killed; police put toll at 62",
      "Rumours online sparked the violence",
      "Police · detikNews", "OFFICIAL", "flame"),
-    (13, "THU NIGHT", "VENEZUELA", "POLITICS",
-     "GONZÁLEZ RETURNS",
-     "Exiled opposition leader landed in Caracas",
-     "Back after two years in exile in Spain",
-     "EFE · AFP", "CONFIRMED", "plane"),
+    (13, "FRI", "ITALY", "JOBS",
+     "ITALY'S 24-HOUR STRIKE",
+     "24-hour strike hits trains, flights, schools",
+     "Unions want a €300 monthly rise",
+     "US Embassy Rome", "CONFIRMED", "train"),
 ]
 
 # (row_y, row_h, ncols, story indices)
@@ -392,27 +408,29 @@ ROWS = [
 ]
 
 # Numbers strip figures (all verified): 13 Kyiv dead; 6.00% repo;
-# 41.7°C Sydney; Papua toll 62 (police); 14m Woolworths; 5.5–3.5 chess.
+# 41.7°C Sydney; Papua toll 62 (police); 14m Woolworths. Five figures
+# only in v5 (Sindarov dropped — the strip then fits at 16pt; the
+# chess score stays in ALSO ON).
 NUMBERS = ("13 civilians mourned", "6.00% India repo",
-           "41.7°C in Sydney", "Papua toll 62", "14m Woolworths",
-           "Sindarov 5.5–3.5")
+           "41.7°C in Sydney", "Papua toll 62", "14m Woolworths")
 
-# ALSO ON: one line each. Numbered items verified by search 2026-12-05
-# (chess 5.5–3.5, Bolton 6 months, Yoon 23 yrs, Kospi +21%/−5%,
-# Italy strike); the rest are as listed in the day's published coverage.
+# ALSO ON: one line each, 8 items in v5 (was 12 — trimmed for the
+# 300px legibility fix; the dropped items were S. Africa storm
+# warnings, the Woolworths court ruling, COSAFA U-17 and the Mercosur
+# summit; Italy was promoted to main story #13). KOSPI verified by
+# Yonhap Dec 4: intraday high +2.98% (5,682.55), close −5.01%
+# (5,241.55) — Quick's guessed "2.1% / 0.5%" was wrong on both
+# numbers and is NOT used. González is here, not a main story: he
+# landed Thursday night (AP/AFP), so he is flagged as such.
 ALSO_ON = [
+    ("VENEZUELA", "González lands Thu night"),
+    ("GAMBIA", "Vote eve: Barrow seeks term"),
+    ("UKRAINE", "Rubio to see European aides"),
     ("CHESS", "Sindarov leads Gukesh 5.5–3.5"),
     ("US", "Bolton gets 6 months over files"),
     ("S. KOREA", "Yoon's term cut to 23 yrs"),
-    ("KOSPI", "Up 21%, then closes down 5%"),
-    ("ITALY", "24-hour strike stops trains"),
-    ("UKRAINE", "Rubio to see European aides"),
+    ("KOSPI", "Up 3%, then closes down 5%"),
     ("FAITH", "Hanukkah's first candle lit"),
-    ("GAMBIA", "Vote eve: Barrow seeks new term"),
-    ("S. AFRICA", "Storm warnings in provinces"),
-    ("AUSTRALIA", "Court: Woolworths misled"),
-    ("FOOTBALL", "COSAFA U-17 opens in Maputo"),
-    ("MERCOSUR", "Summit in Montevideo"),
 ]
 
 # DATE CHECK: near-miss stories deliberately left out, with true dates.
@@ -471,7 +489,7 @@ PINS = {
     1: (30.5, 50.5), 2: (77, 28.6), 3: (330, 866), 4: (-122.4, 37.8),
     5: (418, 874), 6: (424, 854), 7: (46.7, 24.6), 8: (458, 906),
     9: (-77, 38.9), 10: (396, 856), 11: (438, 914), 12: (139, -4.1),
-    13: (-66.9, 10.5),
+    13: (12.5, 42.5),
 }
 # pins 3, 5, 6, 8, 10, 11 are given directly in map pixels (crowded
 # Asia-Pacific / Gulf cluster); the rest are (lon, lat).
@@ -497,18 +515,18 @@ def draw_cell(d, x0, y0, w, h, story, wide):
         chip_h, chip_f = 22, F_SANS_B(13)
         icon_s, tag_f = 24, F_SANS_B(13)
         title_f, title_lh = F_SANS_B(22), 28
-        fact_f, fact_lh = F_SANS(17), 21
+        fact_f, fact_lh = F_SANS(18), 21
         why_pf, why_f, why_lh = F_SANS_B(12), F_SANS(14), 17
-        src_f, badge_y = F_SANS(12), y0 + h - 24
+        src_f, badge_y = F_SANS(13), y0 + h - 24
         y_icon, y_tag = y0 + 60, y0 + 90
         y_title, y_fact, y_why = y0 + 108, y0 + 142, y0 + 188
     else:
         chip_h, chip_f = 20, F_SANS_B(12)
         icon_s, tag_f = 20, F_SANS_B(11)
         title_f, title_lh = F_SANS_B(20), 24
-        fact_f, fact_lh = F_SANS(14), 17
+        fact_f, fact_lh = F_SANS(15), 18
         why_pf, why_f, why_lh = F_SANS_B(11), F_SANS(12), 15
-        src_f, badge_y = F_SANS(11), y0 + h - 18
+        src_f, badge_y = F_SANS(12), y0 + h - 18
         y_icon, y_tag = y0 + 48, y0 + 72
         y_title, y_fact, y_why = y0 + 86, y0 + 138, y0 + 176
     # number badge: red circle, white number
@@ -582,7 +600,7 @@ def render(path):
     lab_w = int(f_lab.getlength(lab)) + 16
     d.rectangle([10, 108, 10 + lab_w, 131], fill=RED)
     d.text((10 + 8, 119), lab, font=f_lab, fill=WHITE, anchor="lm")
-    f_fig = F_SANS_B(16)
+    f_fig = F_SANS_B(17)
     figs = "  ·  ".join(NUMBERS)
     while f_fig.getlength(figs) > W - 10 - lab_w - 26 and f_fig.size > 12:
         f_fig = F_SANS_B(f_fig.size - 1)
@@ -605,9 +623,9 @@ def render(path):
 
     # ---- map + also-on (808–932)
     d.line([(0, 808), (W, 808)], fill=RULE, width=1)
-    f_sec = F_SANS_B(13)
+    f_sec = F_SANS_B(14)
     d.text((10, 816), "WHERE IT HAPPENED · PINS 1–13", font=f_sec, fill=NAVY)
-    d.text((516, 816), "ALSO ON FRIDAY 4 DECEMBER · 12 MORE", font=f_sec,
+    d.text((516, 816), "ALSO ON FRIDAY 4 DECEMBER · 8 MORE", font=f_sec,
            fill=NAVY)
     # schematic world map, left half
     mx0, my0, mw, mh = 8, 832, 484, 100
@@ -621,29 +639,28 @@ def render(path):
             px, py = pin
         else:
             px, py = mxy(*pin)
-        d.ellipse([px - 9.5, py - 9.5, px + 9.5, py + 9.5], fill=WHITE)
-        d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=RED)
-        d.text((px, py), str(num), font=F_SANS_B(10), fill=WHITE,
+        d.ellipse([px - 10.5, py - 10.5, px + 10.5, py + 10.5], fill=WHITE)
+        d.ellipse([px - 9, py - 9, px + 9, py + 9], fill=RED)
+        d.text((px, py), str(num), font=F_SANS_B(11), fill=WHITE,
                anchor="mm")
-    # also-on list, right half, two columns of six one-liners
-    f_cat = F_SANS_B(12)
-    f_item = F_SANS(12)
+    # also-on list, right half, two columns of four one-liners
+    f_cat = F_SANS_B(13)
+    f_item = F_SANS(14)
     col_x = [516, 772]
     for i, (cat, text) in enumerate(ALSO_ON):
-        col, row = divmod(i, 6)
-        x, y = col_x[col], 834 + row * 17
+        col, row = divmod(i, 4)
+        x, y = col_x[col], 834 + row * 22
         d.text((x, y), cat, font=f_cat, fill=TAG_COLOR.get(
             {"CHESS": "POLITICS", "US": "POLITICS", "S. KOREA": "POLITICS",
-             "KOSPI": "MARKETS", "ITALY": "JOBS", "UKRAINE": "WAR",
+             "KOSPI": "MARKETS", "UKRAINE": "WAR",
              "FAITH": "WEATHER", "GAMBIA": "POLITICS",
-             "S. AFRICA": "WEATHER", "AUSTRALIA": "RETAIL",
-             "FOOTBALL": "ECONOMY", "MERCOSUR": "ECONOMY"}.get(cat, "WAR")))
+             "VENEZUELA": "POLITICS"}.get(cat, "WAR")))
         d.text((x + f_cat.getlength(cat) + 6, y), text, font=f_item,
                fill=INK)
 
     # ---- footer (932–1024): date check + badge legend
     d.line([(0, 932), (W, 932)], fill=RULE, width=1)
-    f_dc = F_SANS(13)
+    f_dc = F_SANS(14)
     dc_lines = wrap("DATE CHECK — not 4 December, so left out: " + DATE_CHECK,
                     f_dc, W - 32)
     y = 940
@@ -651,16 +668,16 @@ def render(path):
         # keep the label red on the first line
         if line.startswith("DATE CHECK"):
             lab_w = f_dc.getlength("DATE CHECK — ")
-            d.text((16, y), "DATE CHECK — ", font=F_SANS_B(13), fill=RED)
+            d.text((16, y), "DATE CHECK — ", font=F_SANS_B(14), fill=RED)
             d.text((16 + lab_w + 4, y), line[len("DATE CHECK — "):], font=f_dc,
                    fill=GREY_TEXT)
         else:
             d.text((16, y), line, font=f_dc, fill=GREY_TEXT)
-        y += 17
+        y += 18
     # legend: coloured pills + meanings, one line
     legend = [("CONFIRMED", "2+ outlets"), ("OFFICIAL", "govt or court record"),
               ("CLAIM", "one side, unverified"), ("TODAY", "scheduled for 4 Dec")]
-    f_leg = F_SANS(11)
+    f_leg = F_SANS(12)
     lx, ly = 16, 978
     for label, meaning in legend:
         f_b = F_SANS_B(10)
