@@ -315,7 +315,7 @@ ICONS = {
 # police spokesman/company statement); the 6 new ones verified by web
 # search 2026-12-05 (Reuters/The Hindu/IRGC via Al Jazeera/Nikkei/KCNA/
 # BLS via Reuters). Riyadh missile = the Houthi cruise missile, second
-# night running (Al Jazeera Dec 4 live; Thursday's debris hurt 4).
+# night running (Al Jazeera Dec 4 live).
 STORIES = [
     (1, "FRI", "UKRAINE", "WAR",
      "KYIV MOURNS ITS 13 DEAD",
@@ -335,7 +335,7 @@ STORIES = [
     (4, "FRI", "GLOBAL", "MARKETS",
      "BITCOIN TWO-YEAR LOW",
      "$51,575 — down over 10% in 24h",
-     "AI encryption fears bite",
+     "Quantum fears hit crypto wallets",
      "BBC", "CONFIRMED", "chart"),
     (5, "FRI", "PHILIPPINES", "POLITICS",
      "SARA DUTERTE TAKES THE STAND",
@@ -350,7 +350,7 @@ STORIES = [
     (7, "FRI", "SAUDI ARABIA", "WAR",
      "SAUDIS DOWN HOUTHI MISSILE",
      "Over Riyadh, second night running, coalition says",
-     "Thursday's debris hurt 4 in a tower",
+     "Air defences hold for a second night",
      "SPA · Gulf News", "OFFICIAL", "shield"),
     (8, "FRI", "AUSTRALIA", "WEATHER",
      "SYDNEY'S FIRST BIG HEATWAVE",
