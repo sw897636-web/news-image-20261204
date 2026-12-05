@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Render the one-day world news image for Friday 4 December 2026.
+"""Render the one-day world news image for Friday 4 December 2026 — v4.
 
-1024x1024 newspaper-style infographic, drawn with Pillow and DejaVu fonts.
-Deterministic: no randomness, no network, no timestamps in the image.
-Every fact on the image comes from the verified stories in the build brief.
+Champion-structure rebuild (structure only, not their words or art):
+masthead > FRIDAY IN NUMBERS strip > 13 numbered stories > world map
+with numbered pins > ALSO ON list > DATE CHECK footer with badge legend.
+1024x1024, Pillow + DejaVu, deterministic, offline. Every figure on the
+image was verified against a public source (see STORIES / ALSO_ON /
+DATE_CHECK notes below); unverifiable figures were left out.
 Run: python3 render.py [output-path]  (default: entry.png next to this file)
 """
+import math
 import os
 import sys
 
@@ -18,6 +22,7 @@ FONT_DIR = os.path.expanduser(
 
 NAVY = (22, 35, 63)
 NAVY_LIGHT = (38, 58, 96)
+MAP_FILL = (58, 84, 120)
 PAPER = (247, 242, 231)
 INK = (26, 26, 26)
 GREY_TEXT = (74, 74, 74)
@@ -27,6 +32,26 @@ RULE = (200, 192, 172)
 CELL_RULE = (214, 206, 188)
 WHITE = (255, 255, 255)
 CREAM = (232, 222, 196)
+
+# Verification badges: distinct, consistent, muted newsprint colours.
+BADGE = {
+    "CONFIRMED": (46, 125, 50),    # green: 2+ outlets
+    "OFFICIAL": (30, 90, 168),     # blue: government or court record
+    "CLAIM": (176, 124, 0),        # amber: one side, unverified
+    "TODAY": (91, 100, 112),       # slate: scheduled for 4 Dec
+}
+# Category tags: one muted colour per field, used consistently.
+TAG_COLOR = {
+    "WAR": (176, 42, 48),
+    "ECONOMY": (31, 110, 90),
+    "MARKETS": (30, 90, 168),
+    "POLITICS": (103, 66, 150),
+    "CRIME": (140, 60, 90),
+    "RETAIL": (122, 82, 30),
+    "WEATHER": (198, 108, 24),
+    "JOBS": (0, 105, 110),
+    "UNREST": (176, 90, 20),
+}
 
 
 def font(name, size):
@@ -39,7 +64,7 @@ F_SANS = lambda s: font("DejaVuSansCondensed.ttf", s)  # noqa: E731
 
 
 def wrap(text, fnt, max_w):
-    """Greedy word wrap, returns list of lines."""
+    """Greedy word wrap, returns list of lines (each fits max_w)."""
     words = text.split()
     lines, cur = [], ""
     for w in words:
@@ -54,6 +79,25 @@ def wrap(text, fnt, max_w):
     return lines
 
 
+def wrap_to_widths(text, fnt, widths):
+    """Wrap text into lines with a different max width per line."""
+    words = text.split()
+    lines, cur, li = [], "", 0
+    max_w = widths[0]
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if fnt.getlength(trial) <= max_w or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+            li += 1
+            max_w = widths[li] if li < len(widths) else widths[-1]
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def draw_centered(draw, cx, y, text, fnt, fill):
     w = fnt.getlength(text)
     draw.text((cx - w / 2, y), text, font=fnt, fill=fill)
@@ -62,45 +106,44 @@ def draw_centered(draw, cx, y, text, fnt, fill):
 
 # ---------------------------------------------------------------- icons
 # Each icon draws inside a box centred at (cx, cy) with half-size s.
-# All shapes are simple bold primitives so they read at 300px wide.
-# Unified strokes: every icon is drawn at the same half-size (s=52) with
-# the same primary (LW) and secondary (LW_THIN) stroke widths.
-LW = 9
-LW_THIN = 6
+# Stroke widths scale with s so small icons stay bold but not blobby.
+def _lw(s):
+    return max(2, round(9 * s / 52))
+
+
+def _lwt(s):
+    return max(2, round(6 * s / 52))
+
 
 def icon_gavel(d, cx, cy, s, col):
-    # A judge's gavel, axis-aligned so it reads at a glance: a horizontal
-    # cylindrical head with end bands, a handle through its centre, and a
-    # flat sound block below. (The old tilted-bar version read as a hammer.)
-    # head: horizontal cylinder (rounded bar) with two band lines
+    lw, lwt = _lw(s), _lwt(s)
     hx0, hy0 = cx - s * 0.72, cy - s * 0.52
     hx1, hy1 = cx + s * 0.72, cy - s * 0.16
     d.rounded_rectangle([hx0, hy0, hx1, hy1], radius=int(s * 0.14), fill=col)
     for bx in (cx - s * 0.52, cx + s * 0.52):
-        d.line([(bx, hy0 + 2), (bx, hy1 - 2)], fill=PAPER, width=LW_THIN)
-    # handle: from the head centre straight down to the sound block
-    d.line([(cx, hy1), (cx, cy + s * 0.6)], fill=col, width=LW)
-    # sound block: flat rounded base
+        d.line([(bx, hy0 + 2), (bx, hy1 - 2)], fill=PAPER, width=lwt)
+    d.line([(cx, hy1), (cx, cy + s * 0.6)], fill=col, width=lw)
     d.rounded_rectangle([cx - s * 0.55, cy + s * 0.62, cx + s * 0.55,
                          cy + s * 0.82], radius=int(s * 0.06), fill=col)
 
 
 def icon_chart_down(d, cx, cy, s, col):
-    # axes + descending line + down arrowhead
+    lw = _lw(s)
     d.line([(cx - s * 0.85, cy + s * 0.7), (cx + s * 0.85, cy + s * 0.7)],
-           fill=col, width=LW)
+           fill=col, width=lw)
     d.line([(cx - s * 0.85, cy + s * 0.7), (cx - s * 0.85, cy - s * 0.75)],
-           fill=col, width=LW)
+           fill=col, width=lw)
     pts = [(cx - s * 0.7, cy - s * 0.55), (cx - s * 0.25, cy - s * 0.25),
            (cx + s * 0.15, cy - s * 0.35), (cx + s * 0.6, cy + s * 0.35)]
-    d.line(pts, fill=RED, width=LW, joint="curve")
+    d.line(pts, fill=RED, width=lw, joint="curve")
     ax, ay = pts[-1]
     d.polygon([(ax, ay + s * 0.32), (ax - s * 0.3, ay - s * 0.05),
                (ax + s * 0.3, ay - s * 0.05)], fill=RED)
 
 
 def icon_lock_db(d, cx, cy, s, col):
-    # database cylinder with a crack + small open padlock
+    lwt = _lwt(s)
+    lw = _lw(s)
     d.ellipse([cx - s * 0.55, cy - s * 0.7, cx + s * 0.55, cy - s * 0.25],
               fill=col)
     d.rectangle([cx - s * 0.55, cy - s * 0.48, cx + s * 0.55, cy + s * 0.45],
@@ -108,46 +151,41 @@ def icon_lock_db(d, cx, cy, s, col):
     d.ellipse([cx - s * 0.55, cy + s * 0.2, cx + s * 0.55, cy + s * 0.68],
               fill=col)
     d.line([(cx - s * 0.55, cy - s * 0.05), (cx + s * 0.55, cy - s * 0.05)],
-           fill=PAPER, width=LW_THIN)
+           fill=PAPER, width=lwt)
     d.line([(cx - s * 0.55, cy + s * 0.32), (cx + s * 0.55, cy + s * 0.32)],
-           fill=PAPER, width=LW_THIN)
-    # single clean crack zigzag down the centre of the cylinder
+           fill=PAPER, width=lwt)
     d.line([(cx, cy - s * 0.72), (cx - s * 0.14, cy - s * 0.25),
             (cx + s * 0.1, cy + s * 0.08), (cx - s * 0.08, cy + s * 0.48)],
-           fill=RED, width=LW)
+           fill=RED, width=lw)
 
 
 def icon_shield_missile(d, cx, cy, s, col):
-    # shield
+    lw = _lw(s)
     d.polygon([(cx - s * 0.5, cy - s * 0.65), (cx + s * 0.5, cy - s * 0.65),
                (cx + s * 0.5, cy + s * 0.1), (cx, cy + s * 0.75),
                (cx - s * 0.5, cy + s * 0.1)], fill=col)
-    # missile crossing the shield, nose up-right
     d.polygon([(cx - s * 0.55, cy + s * 0.55), (cx + s * 0.45, cy - s * 0.55),
                (cx + s * 0.62, cy - s * 0.28), (cx - s * 0.32, cy + s * 0.72)],
               fill=RED)
     d.polygon([(cx + s * 0.45, cy - s * 0.55), (cx + s * 0.72, cy - s * 0.62),
                (cx + s * 0.62, cy - s * 0.28)], fill=RED)
-    # interception burst
     for dx, dy in [(-0.75, -0.45), (0.8, -0.6), (0.85, 0.25), (-0.8, 0.35)]:
         d.line([(cx + dx * s, cy + dy * s),
                 (cx + dx * s * 1.3, cy + dy * s * 1.3)],
-               fill=RED, width=LW)
+               fill=RED, width=lw)
 
 
 def icon_sun_thermo(d, cx, cy, s, col):
-    # sun
+    lw = _lw(s)
     d.ellipse([cx - s * 0.85, cy - s * 0.8, cx - s * 0.15, cy - s * 0.1],
               fill=RED)
     for k in range(8):
-        import math
         a = math.radians(k * 45)
         x1 = cx - s * 0.5 + math.cos(a) * s * 0.45
         y1 = cy - s * 0.45 + math.sin(a) * s * 0.45
         x2 = cx - s * 0.5 + math.cos(a) * s * 0.68
         y2 = cy - s * 0.45 + math.sin(a) * s * 0.68
-        d.line([(x1, y1), (x2, y2)], fill=RED, width=LW)
-    # thermometer
+        d.line([(x1, y1), (x2, y2)], fill=RED, width=lw)
     tx = cx + s * 0.42
     d.rounded_rectangle([tx - s * 0.16, cy - s * 0.55, tx + s * 0.16,
                          cy + s * 0.45], radius=int(s * 0.16), fill=col)
@@ -160,7 +198,6 @@ def icon_sun_thermo(d, cx, cy, s, col):
 
 
 def icon_flame(d, cx, cy, s, col):
-    # outer flame teardrop + inner flame
     d.polygon([(cx, cy - s * 0.8), (cx + s * 0.45, cy - s * 0.1),
                (cx + s * 0.55, cy + s * 0.35), (cx + s * 0.2, cy + s * 0.75),
                (cx - s * 0.2, cy + s * 0.75), (cx - s * 0.55, cy + s * 0.35),
@@ -172,7 +209,7 @@ def icon_flame(d, cx, cy, s, col):
 
 
 def icon_plane(d, cx, cy, s, col):
-    # simple side-view plane, nose right
+    lwt = _lwt(s)
     d.polygon([(cx - s * 0.85, cy + s * 0.1), (cx - s * 0.5, cy - s * 0.15),
                (cx + s * 0.35, cy - s * 0.15), (cx + s * 0.85, cy + s * 0.05),
                (cx + s * 0.35, cy + s * 0.25), (cx - s * 0.4, cy + s * 0.25)],
@@ -183,28 +220,77 @@ def icon_plane(d, cx, cy, s, col):
     d.polygon([(cx - s * 0.55, cy + s * 0.22), (cx - s * 0.35, cy + s * 0.62),
                (cx - s * 0.12, cy + s * 0.62), (cx - s * 0.2, cy + s * 0.22)],
               fill=col)
-    # motion lines behind the tail, same colour as the plane
     for yy in [-0.35, 0.0, 0.35]:
         d.line([(cx - s * 1.02, cy + yy * s), (cx - s * 0.86, cy + yy * s)],
-               fill=col, width=LW_THIN)
+               fill=col, width=lwt)
 
 
-def icon_tv(d, cx, cy, s, col):
-    # TV screen + antenna + warning triangle with "!"
-    d.line([(cx - s * 0.3, cy - s * 0.55), (cx - s * 0.55, cy - s * 0.85)],
-           fill=col, width=LW)
-    d.line([(cx + s * 0.1, cy - s * 0.55), (cx + s * 0.4, cy - s * 0.85)],
-           fill=col, width=LW)
-    d.rounded_rectangle([cx - s * 0.8, cy - s * 0.55, cx + s * 0.8,
-                         cy + s * 0.55], radius=int(s * 0.12), fill=col)
-    d.rectangle([cx - s * 0.62, cy - s * 0.38, cx + s * 0.62, cy + s * 0.38],
-                fill=PAPER)
-    d.polygon([(cx, cy - s * 0.3), (cx + s * 0.28, cy + s * 0.22),
-               (cx - s * 0.28, cy + s * 0.22)], fill=RED)
-    d.text((cx - 2, cy - s * 0.08), "!", font=F_SANS_B(int(s * 0.34)),
-           fill=WHITE, anchor="mt")
-    d.rectangle([cx - s * 0.25, cy + s * 0.62, cx + s * 0.25, cy + s * 0.78],
+def icon_candle(d, cx, cy, s, col):
+    # memorial candle: lit flame above a plain wax column on a base line
+    d.polygon([(cx, cy - s * 0.78), (cx + s * 0.2, cy - s * 0.42),
+               (cx + s * 0.16, cy - s * 0.2), (cx, cy - s * 0.08),
+               (cx - s * 0.16, cy - s * 0.2), (cx - s * 0.2, cy - s * 0.42)],
+              fill=RED)
+    d.rectangle([cx - s * 0.2, cy - s * 0.05, cx + s * 0.2, cy + s * 0.68],
                 fill=col)
+    d.line([(cx - s * 0.45, cy + s * 0.78), (cx + s * 0.45, cy + s * 0.78)],
+           fill=col, width=_lw(s))
+
+
+def icon_bank(d, cx, cy, s, col):
+    # classical bank: triangular pediment, three columns, stepped base
+    d.polygon([(cx - s * 0.75, cy - s * 0.3), (cx + s * 0.75, cy - s * 0.3),
+               (cx, cy - s * 0.78)], fill=col)
+    for dx in (-0.5, 0.0, 0.5):
+        d.rectangle([cx + dx * s - s * 0.09, cy - s * 0.22,
+                     cx + dx * s + s * 0.09, cy + s * 0.5], fill=col)
+    d.rectangle([cx - s * 0.75, cy + s * 0.5, cx + s * 0.75, cy + s * 0.62],
+                fill=col)
+    d.rectangle([cx - s * 0.85, cy + s * 0.68, cx + s * 0.85, cy + s * 0.8],
+                fill=col)
+
+
+def icon_mine(d, cx, cy, s, col):
+    # naval mine: spiked sphere, red centre
+    for k in range(8):
+        a = math.radians(k * 45)
+        x1 = cx + math.cos(a) * s * 0.42
+        y1 = cy + math.sin(a) * s * 0.42
+        x2 = cx + math.cos(a) * s * 0.72
+        y2 = cy + math.sin(a) * s * 0.72
+        d.line([(x1, y1), (x2, y2)], fill=col, width=_lw(s))
+    d.ellipse([cx - s * 0.45, cy - s * 0.45, cx + s * 0.45, cy + s * 0.45],
+              fill=col)
+    d.ellipse([cx - s * 0.16, cy - s * 0.16, cx + s * 0.16, cy + s * 0.16],
+              fill=RED)
+
+
+def icon_train(d, cx, cy, s, col):
+    # front of a train: rounded body, two windows, headlight, rail
+    d.rounded_rectangle([cx - s * 0.68, cy - s * 0.6, cx + s * 0.68,
+                         cy + s * 0.45], radius=int(s * 0.18), fill=col)
+    d.rectangle([cx - s * 0.5, cy - s * 0.38, cx - s * 0.08, cy - s * 0.02],
+                fill=PAPER)
+    d.rectangle([cx + s * 0.08, cy - s * 0.38, cx + s * 0.5, cy - s * 0.02],
+                fill=PAPER)
+    d.ellipse([cx - s * 0.14, cy + s * 0.14, cx + s * 0.14, cy + s * 0.42],
+              fill=(255, 214, 64))
+    for wx in (-0.42, 0.42):
+        d.ellipse([cx + wx * s - s * 0.12, cy + s * 0.5,
+                   cx + wx * s + s * 0.12, cy + s * 0.74], fill=col)
+    d.line([(cx - s * 0.85, cy + s * 0.8), (cx + s * 0.85, cy + s * 0.8)],
+           fill=col, width=_lwt(s))
+
+
+def icon_bars_down(d, cx, cy, s, col):
+    # three descending bars + baseline: payrolls shrinking
+    lw = _lw(s)
+    d.line([(cx - s * 0.85, cy + s * 0.7), (cx + s * 0.85, cy + s * 0.7)],
+           fill=col, width=lw)
+    for i, h in enumerate((0.95, 0.6, 0.28)):
+        bx = cx - s * 0.62 + i * s * 0.55
+        d.rectangle([bx, cy + s * 0.6 - h * s, bx + s * 0.34, cy + s * 0.6],
+                    fill=col if i < 2 else RED)
 
 
 ICONS = {
@@ -215,130 +301,382 @@ ICONS = {
     "sun": icon_sun_thermo,
     "flame": icon_flame,
     "plane": icon_plane,
-    "tv": icon_tv,
+    "candle": icon_candle,
+    "bank": icon_bank,
+    "mine": icon_mine,
+    "train": icon_train,
+    "bars": icon_bars_down,
 }
 
 # ---------------------------------------------------------------- stories
-# (date_label, date_colour, region, title, fact, icon, col_span)
-# v3: Bitcoin is the headline (2 cells wide) — the day's biggest story
-# worldwide, with clean verified figures. The US-UK levy item is dropped:
-# a statement of "concern" with no decision, the weakest of the eight, and
-# a 2-wide headline leaves 6 slots in a 4x2 grid. Order is by importance.
+# (num, date, region, field, title, fact, why, source, badge, icon)
+# date: "FRI" (red chip) or "THU NIGHT" (grey chip).
+# Every figure verified: v3's 7 from the Dec 4 brief (BBC/Reuters/SMH/
+# police spokesman/company statement); the 6 new ones verified by web
+# search 2026-12-05 (Reuters/The Hindu/IRGC via Al Jazeera/Nikkei/KCNA/
+# BLS via Reuters). Riyadh missile = the Houthi cruise missile, second
+# night running (Al Jazeera Dec 4 live; Thursday's debris hurt 4).
 STORIES = [
-    ("FRI · MARKETS", RED, "BITCOIN TWO-YEAR LOW",
-     "$51,575 — down over 10% in 24h; two-year low as AI encryption fears bite",
-     "chart", 2),
-    ("FRI · INDONESIA", RED, "PAPUA RIOTS",
-     "Dozens killed; police put toll at 62", "flame", 1),
-    ("FRI · HONG KONG", RED, "CHOI MURDER VERDICT",
-     "Ex-husband, father, brother guilty; life terms", "gavel", 1),
-    ("FRI · AUSTRALIA", RED, "WOOLWORTHS HACK",
-     "Up to 14m customers' data exposed", "lock", 1),
-    ("FRI · SAUDI ARABIA", RED, "MISSILE OVER RIYADH",
-     "Saudi defences intercept cruise missile", "shield", 1),
-    ("FRI · AUSTRALIA", RED, "SYDNEY 41.7°C",
-     "Total fire ban across greater Sydney", "sun", 1),
-    ("THU NIGHT · VENEZUELA", GREY_BLOCK, "GONZÁLEZ RETURNS",
-     "Exiled opposition leader landed in Caracas", "plane", 1),
+    (1, "FRI", "UKRAINE", "WAR",
+     "KYIV MOURNS ITS 13 DEAD",
+     "Flags at half-mast; 13 civilians killed in two days of strikes",
+     "A city mourns as the war goes on",
+     "Kyiv City Admin. · Reuters", "CONFIRMED", "candle"),
+    (2, "FRI", "INDIA", "ECONOMY",
+     "INDIA HIKES RATE TO 6.00%",
+     "Reserve Bank lifts its repo rate to 6.00%, from 5.50%",
+     "Loans cost more for 1.4bn people",
+     "RBI · Reuters · Business Std.", "OFFICIAL", "bank"),
+    (3, "FRI", "IRAN", "WAR",
+     "IRAN: 3 TANKERS HIT MINES",
+     "IRGC: 3 tankers struck mines; 2 more turned back",
+     "A fifth of world oil passes here",
+     "IRGC via Al Jazeera · CBS", "CLAIM", "mine"),
+    (4, "FRI", "GLOBAL", "MARKETS",
+     "BITCOIN TWO-YEAR LOW",
+     "$51,575 — down over 10% in 24h",
+     "AI encryption fears bite",
+     "BBC", "CONFIRMED", "chart"),
+    (5, "FRI", "PHILIPPINES", "POLITICS",
+     "SARA DUTERTE TAKES THE STAND",
+     "VP testifies at her own impeachment trial",
+     "Verdict due before Congress breaks on 18 Dec",
+     "Philstar · Nikkei", "CONFIRMED", "gavel"),
+    (6, "FRI", "N. KOREA", "POLITICS",
+     "KIM BACK HOME BY TRAIN AT DAWN",
+     "Returns from his first state visit to China",
+     "Ties with Beijing 'on a higher stage'",
+     "KCNA · Reuters", "OFFICIAL", "train"),
+    (7, "FRI", "SAUDI ARABIA", "WAR",
+     "SAUDIS DOWN HOUTHI MISSILE",
+     "Over Riyadh, second night running, coalition says",
+     "Thursday's debris hurt 4 in a tower",
+     "SPA · Gulf News", "OFFICIAL", "shield"),
+    (8, "FRI", "AUSTRALIA", "WEATHER",
+     "SYDNEY'S FIRST BIG HEATWAVE",
+     "Total fire ban; 41.7°C at Sydney Airport",
+     "Fire bans across greater Sydney",
+     "BoM · Reuters", "CONFIRMED", "sun"),
+    (9, "FRI", "UNITED STATES", "JOBS",
+     "US PAYROLLS SHRINK BY 6,000",
+     "Forecast was +90,000; jobless rate 4.0%",
+     "Complicates the Fed's rate call on 9 Dec",
+     "BLS · Reuters", "OFFICIAL", "bars"),
+    (10, "FRI", "HONG KONG", "CRIME",
+     "CHOI MURDER VERDICT",
+     "Ex-husband, father, brother guilty; life terms",
+     "Three life terms close a gripping case",
+     "RTHK · SCMP", "OFFICIAL", "gavel"),
+    (11, "FRI", "AUSTRALIA", "RETAIL",
+     "WOOLWORTHS HACK",
+     "Up to 14m customers' data exposed",
+     "Names and addresses taken; no card data",
+     "Company statement", "OFFICIAL", "lock"),
+    (12, "FRI", "INDONESIA", "UNREST",
+     "PAPUA RIOTS",
+     "Dozens killed; police put toll at 62",
+     "Rumours online sparked the violence",
+     "Police · detikNews", "OFFICIAL", "flame"),
+    (13, "THU NIGHT", "VENEZUELA", "POLITICS",
+     "GONZÁLEZ RETURNS",
+     "Exiled opposition leader landed in Caracas",
+     "Back after two years in exile in Spain",
+     "EFE · AFP", "CONFIRMED", "plane"),
 ]
 
-# (row, col, span, story_index): headline spans cols 0-1 of row 0.
-LAYOUT = [(0, 0, 2, 0), (0, 2, 1, 1), (0, 3, 1, 2),
-          (1, 0, 1, 3), (1, 1, 1, 4), (1, 2, 1, 5), (1, 3, 1, 6)]
+# (row_y, row_h, ncols, story indices)
+ROWS = [
+    (136, 230, 3, [0, 1, 2]),
+    (366, 221, 5, [3, 4, 5, 6, 7]),
+    (587, 221, 5, [8, 9, 10, 11, 12]),
+]
+
+# Numbers strip figures (all verified): 13 Kyiv dead; 6.00% repo;
+# 41.7°C Sydney; Papua toll 62 (police); 14m Woolworths; 5.5–3.5 chess.
+NUMBERS = ("13 civilians mourned", "6.00% India repo",
+           "41.7°C in Sydney", "Papua toll 62", "14m Woolworths",
+           "Sindarov 5.5–3.5")
+
+# ALSO ON: one line each. Numbered items verified by search 2026-12-05
+# (chess 5.5–3.5, Bolton 6 months, Yoon 23 yrs, Kospi +21%/−5%,
+# Italy strike); the rest are as listed in the day's published coverage.
+ALSO_ON = [
+    ("CHESS", "Sindarov leads Gukesh 5.5–3.5"),
+    ("US", "Bolton gets 6 months over files"),
+    ("S. KOREA", "Yoon's term cut to 23 yrs"),
+    ("KOSPI", "Up 21%, then closes down 5%"),
+    ("ITALY", "24-hour strike stops trains"),
+    ("UKRAINE", "Rubio to see European aides"),
+    ("FAITH", "Hanukkah's first candle lit"),
+    ("GAMBIA", "Vote eve: Barrow seeks new term"),
+    ("S. AFRICA", "Storm warnings in provinces"),
+    ("AUSTRALIA", "Court: Woolworths misled"),
+    ("FOOTBALL", "COSAFA U-17 opens in Maputo"),
+    ("MERCOSUR", "Summit in Montevideo"),
+]
+
+# DATE CHECK: near-miss stories deliberately left out, with true dates.
+# All verified: Bitcoin 14% = Thursday (Dec 4 brief); Darfur, England
+# flu, Riyadh tower, Gaza force, Buffett — web search 2026-12-05;
+# WMO El Niño — Dec 4 brief trap list (2–3 Dec).
+DATE_CHECK = ("Bitcoin's 14% plunge (3 Dec) · Darfur drone strike on aid "
+              "guesthouse (3 Dec) · England's record flu figures (3 Dec) · "
+              "Riyadh tower hit by debris (3 Dec) · Gaza force announced "
+              "(3 Dec) · Warren Buffett dies (1 Dec) · WMO El Niño update "
+              "(3 Dec)")
+
+# ---------------------------------------------------------------- map
+# Schematic world map: continents as (lon, lat) polygons, equirectangular.
+CONTINENTS = [
+    # North America
+    [(-168, 66), (-140, 70), (-125, 72), (-95, 70), (-80, 62), (-60, 55),
+     (-55, 47), (-70, 42), (-75, 35), (-80, 26), (-90, 21), (-97, 16),
+     (-105, 20), (-115, 28), (-125, 40), (-140, 55), (-155, 60)],
+    # Greenland
+    [(-45, 60), (-30, 68), (-20, 70), (-35, 76), (-55, 74), (-58, 64)],
+    # South America
+    [(-80, 10), (-70, 11), (-60, 8), (-50, 0), (-40, -5), (-35, -8),
+     (-40, -20), (-50, -30), (-60, -35), (-70, -30), (-73, -20),
+     (-75, -15), (-80, -5), (-80, 5)],
+    # Europe
+    [(-10, 36), (-5, 44), (0, 50), (5, 55), (10, 58), (18, 56), (25, 60),
+     (30, 62), (35, 55), (30, 45), (25, 40), (20, 38), (12, 44), (5, 43),
+     (0, 38), (-5, 36), (-10, 38)],
+    # Africa
+    [(-17, 15), (-10, 30), (0, 35), (10, 37), (20, 32), (30, 31), (35, 28),
+     (40, 15), (45, 11), (50, 10), (48, 0), (42, -10), (38, -20),
+     (35, -28), (30, -33), (20, -35), (15, -30), (12, -18), (10, -5),
+     (5, 5), (-5, 5), (-10, 8), (-17, 12)],
+    # Asia
+    [(35, 36), (45, 40), (55, 42), (65, 45), (75, 50), (85, 55), (95, 60),
+     (105, 65), (115, 68), (125, 70), (135, 72), (150, 70), (160, 66),
+     (170, 60), (162, 55), (155, 50), (145, 45), (140, 40), (130, 35),
+     (127, 33), (122, 30), (115, 22), (108, 18), (105, 10), (100, 8),
+     (95, 15), (90, 22), (85, 20), (80, 13), (77, 8), (75, 15), (70, 20),
+     (65, 25), (60, 25), (55, 28), (50, 30), (45, 30), (40, 32)],
+    # Australia
+    [(113, -22), (120, -15), (130, -12), (135, -12), (142, -11), (147, -19),
+     (150, -25), (153, -30), (150, -37), (145, -38), (140, -38),
+     (135, -35), (130, -32), (125, -33), (118, -35), (113, -30)],
+    # UK
+    [(-5, 50), (-2, 52), (0, 53), (-3, 56), (-5, 58), (-7, 55)],
+    # Japan
+    [(130, 31), (133, 34), (137, 35), (140, 38), (141, 41), (142, 44),
+     (140, 45), (138, 40), (135, 34), (132, 33)],
+    # New Zealand
+    [(167, -45), (170, -42), (174, -38), (177, -38), (175, -42), (170, -46)],
+]
+# story number -> (lon, lat) pin; nudged slightly where pins cluster.
+PINS = {
+    1: (30.5, 50.5), 2: (77, 28.6), 3: (330, 866), 4: (-122.4, 37.8),
+    5: (418, 874), 6: (424, 854), 7: (46.7, 24.6), 8: (458, 906),
+    9: (-77, 38.9), 10: (396, 856), 11: (438, 914), 12: (139, -4.1),
+    13: (-66.9, 10.5),
+}
+# pins 3, 5, 6, 8, 10, 11 are given directly in map pixels (crowded
+# Asia-Pacific / Gulf cluster); the rest are (lon, lat).
+PIN_PIXELS = {3, 5, 6, 8, 10, 11}
+
+
+def badge_pill(d, x_right, y, label):
+    """Draw a coloured verification pill right-aligned at x_right."""
+    f = F_SANS_B(10)
+    w = int(f.getlength(label)) + 12
+    d.rounded_rectangle([x_right - w, y, x_right, y + 16], radius=8,
+                        fill=BADGE[label])
+    d.text((x_right - w / 2, y + 8), label, font=f, fill=WHITE, anchor="mm")
+    return w
+
+
+def draw_cell(d, x0, y0, w, h, story, wide):
+    num, date, region, field, title, fact, why, source, badge, icon = story
+    pad = 10
+    inner = w - 2 * pad
+    # ---- top row: number badge + date chip (fixed heights => title tops align)
+    if wide:
+        chip_h, chip_f = 22, F_SANS_B(13)
+        icon_s, tag_f = 24, F_SANS_B(13)
+        title_f, title_lh = F_SANS_B(22), 28
+        fact_f, fact_lh = F_SANS(17), 21
+        why_pf, why_f, why_lh = F_SANS_B(12), F_SANS(14), 17
+        src_f, badge_y = F_SANS(12), y0 + h - 24
+        y_icon, y_tag = y0 + 60, y0 + 90
+        y_title, y_fact, y_why = y0 + 108, y0 + 142, y0 + 188
+    else:
+        chip_h, chip_f = 20, F_SANS_B(12)
+        icon_s, tag_f = 20, F_SANS_B(11)
+        title_f, title_lh = F_SANS_B(20), 24
+        fact_f, fact_lh = F_SANS(14), 17
+        why_pf, why_f, why_lh = F_SANS_B(11), F_SANS(12), 15
+        src_f, badge_y = F_SANS(11), y0 + h - 18
+        y_icon, y_tag = y0 + 48, y0 + 72
+        y_title, y_fact, y_why = y0 + 86, y0 + 138, y0 + 176
+    # number badge: red circle, white number
+    bx, by = x0 + pad + 11, y0 + 10 + chip_h // 2
+    d.ellipse([bx - 11, by - 11, bx + 11, by + 11], fill=RED)
+    d.text((bx, by), str(num), font=F_SANS_B(13), fill=WHITE, anchor="mm")
+    # date chip next to the badge
+    chip_col = RED if date == "FRI" else GREY_BLOCK
+    cw = int(chip_f.getlength(date)) + 12
+    cx0 = bx + 17
+    d.rectangle([cx0, y0 + 10, cx0 + cw, y0 + 10 + chip_h], fill=chip_col)
+    d.text((cx0 + 6, y0 + 10 + chip_h // 2), date, font=chip_f, fill=WHITE,
+           anchor="lm")
+    # icon, centred
+    ICONS[icon](d, x0 + w // 2, y_icon, icon_s, NAVY)
+    # category tag: region + field, coloured by field
+    tag = "%s · %s" % (region, field)
+    d.text((x0 + pad, y_tag), tag, font=tag_f, fill=TAG_COLOR[field])
+    # headline: max 2 lines at a fixed top
+    title_lines = wrap(title, title_f, inner)[:2]
+    if wide:
+        assert len(title_lines) == 1, "wide title %d wraps" % num
+    ty = y_title
+    for line in title_lines:
+        d.text((x0 + pad, ty), line, font=title_f, fill=INK)
+        ty += title_lh
+    # fact: max 2 lines at a fixed top
+    fact_lines = wrap(fact, fact_f, inner)[:2]
+    fy = y_fact
+    for line in fact_lines:
+        d.text((x0 + pad, fy), line, font=fact_f, fill=GREY_TEXT)
+        fy += fact_lh
+    # why: "WHY IT MATTERS " prefix + flowing text, max 2 lines
+    prefix = "WHY IT MATTERS "
+    pw = why_pf.getlength(prefix)
+    why_lines = wrap_to_widths(why, why_f, [inner - pw, inner])[:2]
+    if wide:
+        assert len(why_lines) == 1, "wide why %d wraps" % num
+    d.text((x0 + pad, y_why), prefix, font=why_pf, fill=RED)
+    d.text((x0 + pad + pw, y_why), why_lines[0], font=why_f, fill=GREY_TEXT)
+    if len(why_lines) > 1:
+        d.text((x0 + pad, y_why + why_lh), why_lines[1], font=why_f,
+               fill=GREY_TEXT)
+    # source (left) + badge pill (right) on one line at the cell bottom
+    d.text((x0 + pad, badge_y + 2), source, font=src_f, fill=GREY_TEXT)
+    badge_pill(d, x0 + w - pad, badge_y, badge)
+    # overflow guard: nothing may pass the cell bottom
+    assert badge_y + 16 <= y0 + h - 2, "cell %d overflows" % num
 
 
 def render(path):
     img = Image.new("RGBA", (W, H), PAPER + (255,))
     d = ImageDraw.Draw(img)
 
-    # ---- header band
-    d.rectangle([0, 0, W, 168], fill=NAVY)
-    draw_centered(d, W // 2, 16, "THE WORLD IN ONE DAY",
-                  F_SERIF_B(62), WHITE)
-    draw_centered(d, W // 2, 92, "FRIDAY, 4 DECEMBER 2026",
-                  F_SANS_B(30), CREAM)
-    draw_centered(d, W // 2, 132, "Overnight Thursday → Friday · each story dated",
-                  F_SANS(21), (176, 190, 214))
-    d.rectangle([0, 168, W, 172], fill=RED)
+    # ---- masthead (0–100)
+    d.rectangle([0, 0, W, 100], fill=NAVY)
+    draw_centered(d, W // 2, 8, "THE WORLD IN ONE DAY", F_SERIF_B(42), WHITE)
+    draw_centered(d, W // 2, 56, "FRIDAY, 4 DECEMBER 2026", F_SANS_B(21),
+                  CREAM)
+    draw_centered(d, W // 2, 82,
+                  "Kyiv mourns its dead · India's surprise rate hike · "
+                  "Iran's mine claim · Sara Duterte takes the stand — "
+                  "each dated 4 Dec",
+                  F_SANS(14), (176, 190, 214))
+    d.rectangle([0, 100, W, 103], fill=RED)
 
-    # ---- grid: 2 rows x 4 cols; the headline spans 2 columns.
-    # Fixed cell structure: tag, icon zone (fixed height, icon centred),
-    # title at a fixed top per row, fact below. Title tops therefore align
-    # exactly within each row (v2 bottom-anchored the block, which is what
-    # pushed same-row titles ~30px/~90px apart).
-    gx, gy = 0, 172
-    cw, ch = W // 4, 360
-    pad = 12
-    TITLE_Y = 158   # title top, relative to the cell top; same for all cells
-    ICON_CY = 100   # icon centre, relative to the cell top
-    for row, col, span, idx in LAYOUT:
-        datelabel, dcol, title, fact, icon, _sp = STORIES[idx]
-        x0, y0 = gx + col * cw, gy + row * ch
-        cell_w = span * cw
-        # cell dividers
-        if col > 0:
-            d.line([(x0, y0 + 8), (x0, y0 + ch - 8)], fill=CELL_RULE, width=1)
-        if row > 0:
-            d.line([(x0 + 8, y0), (x0 + cell_w - 8, y0)], fill=CELL_RULE, width=1)
-        # date block, top-left; shrink the font until the block fits
-        # inside its own cell (the Venezuela label overflows at 19px)
-        f_date = F_SANS_B(19)
-        while (f_date.getlength(datelabel) + 18 > cell_w - 2 * pad
-               and f_date.size > 14):
-            f_date = F_SANS_B(f_date.size - 1)
-        tw = f_date.getlength(datelabel)
-        bw = int(tw) + 18
-        d.rectangle([x0 + pad, y0 + 12, x0 + pad + bw, y0 + 12 + 32],
-                    fill=dcol)
-        d.text((x0 + pad + 9, y0 + 12 + 16), datelabel, font=f_date,
-               fill=WHITE, anchor="lm")
-        # icon: fixed zone, centred (same size in every cell, headline too)
-        icx, icy = x0 + cell_w // 2, y0 + ICON_CY
-        ICONS[icon](d, icx, icy, 52, NAVY)
-        # title at a fixed top so same-row titles align; the headline title
-        # is ~30% larger (38px vs 29px)
-        if span > 1:
-            f_title = F_SANS_B(38)
-            title_lh = 44
-        else:
-            f_title = F_SANS_B(29)
-            title_lh = 34
-        f_fact = F_SANS(23)
-        title_lines = wrap(title, f_title, cell_w - 2 * pad)
-        fact_lines = wrap(fact, f_fact, cell_w - 2 * pad)
-        ty = y0 + TITLE_Y
-        for line in title_lines:
-            d.text((x0 + pad, ty), line, font=f_title, fill=INK)
-            ty += title_lh
-        fy = ty + 6
-        for line in fact_lines:
-            d.text((x0 + pad, fy), line, font=f_fact, fill=GREY_TEXT)
-            fy += 28
-
-    # ---- footer
-    d.line([(0, 892), (W, 892)], fill=RULE, width=1)
-    # numbers bar (full-bleed navy); the old ticker line is folded in
-    # here, so its BTC/Brent figures are not repeated anywhere else
-    d.rectangle([0, 904, W, 972], fill=NAVY)
-    f_lab = F_SANS_B(14)
-    lab = "THE DAY IN NUMBERS"
-    lab_w = f_lab.getlength(lab)
-    d.text((16, 938), lab, font=f_lab, fill=CREAM, anchor="lm")
-    figures = ("BTC $51,575  ·  Brent $92.10  ·  Sydney 41.7°C  ·  "
-               "Papua toll 62  ·  Woolworths 14m customers")
-    f_fig = F_SANS_B(20)
-    while (16 + lab_w + 18 + f_fig.getlength(figures) > W - 16
-           and f_fig.size > 15):
+    # ---- numbers strip (103–136): red label + white figures on navy
+    d.rectangle([0, 103, W, 136], fill=NAVY)
+    f_lab = F_SANS_B(13)
+    lab = "FRIDAY IN NUMBERS"
+    lab_w = int(f_lab.getlength(lab)) + 16
+    d.rectangle([10, 108, 10 + lab_w, 131], fill=RED)
+    d.text((10 + 8, 119), lab, font=f_lab, fill=WHITE, anchor="lm")
+    f_fig = F_SANS_B(16)
+    figs = "  ·  ".join(NUMBERS)
+    while f_fig.getlength(figs) > W - 10 - lab_w - 26 and f_fig.size > 12:
         f_fig = F_SANS_B(f_fig.size - 1)
-    d.text((16 + lab_w + 18, 938), figures, font=f_fig, fill=WHITE,
-           anchor="lm")
-    # sources line, well inside the frame
-    d.text((16, 984),
-           "Sources: BBC · Reuters · RTHK · SCMP · Guardian · ABC · "
-           "Al Jazeera · SMH · detikNews",
-           font=F_SANS(17), fill=GREY_TEXT)
+    d.text((10 + lab_w + 12, 119), figs, font=f_fig, fill=WHITE, anchor="lm")
 
-    # rounded corners on the whole card, so no display can clip them
+    # ---- story grid: 3 wide cells, then 5 + 5 narrow cells
+    for row_y, row_h, ncols, idxs in ROWS:
+        wide = ncols == 3
+        for ci, si in enumerate(idxs):
+            x0 = round(ci * W / ncols)
+            x1 = round((ci + 1) * W / ncols)
+            cw = x1 - x0
+            if ci > 0:
+                d.line([(x0, row_y + 8), (x0, row_y + row_h - 8)],
+                       fill=CELL_RULE, width=1)
+            if row_y > 136:
+                d.line([(x0 + 8, row_y), (x1 - 8, row_y)], fill=CELL_RULE,
+                       width=1)
+            draw_cell(d, x0, row_y, cw, row_h, STORIES[si], wide)
+
+    # ---- map + also-on (808–932)
+    d.line([(0, 808), (W, 808)], fill=RULE, width=1)
+    f_sec = F_SANS_B(13)
+    d.text((10, 816), "WHERE IT HAPPENED · PINS 1–13", font=f_sec, fill=NAVY)
+    d.text((516, 816), "ALSO ON FRIDAY 4 DECEMBER · 12 MORE", font=f_sec,
+           fill=NAVY)
+    # schematic world map, left half
+    mx0, my0, mw, mh = 8, 832, 484, 100
+    def mxy(lon, lat):
+        return (mx0 + (lon + 180) / 360 * mw,
+                my0 + (75 - lat) / 130 * mh)
+    for poly in CONTINENTS:
+        d.polygon([mxy(lon, lat) for lon, lat in poly], fill=MAP_FILL)
+    for num, pin in PINS.items():
+        if num in PIN_PIXELS:
+            px, py = pin
+        else:
+            px, py = mxy(*pin)
+        d.ellipse([px - 9.5, py - 9.5, px + 9.5, py + 9.5], fill=WHITE)
+        d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=RED)
+        d.text((px, py), str(num), font=F_SANS_B(10), fill=WHITE,
+               anchor="mm")
+    # also-on list, right half, two columns of six one-liners
+    f_cat = F_SANS_B(12)
+    f_item = F_SANS(12)
+    col_x = [516, 772]
+    for i, (cat, text) in enumerate(ALSO_ON):
+        col, row = divmod(i, 6)
+        x, y = col_x[col], 834 + row * 17
+        d.text((x, y), cat, font=f_cat, fill=TAG_COLOR.get(
+            {"CHESS": "POLITICS", "US": "POLITICS", "S. KOREA": "POLITICS",
+             "KOSPI": "MARKETS", "ITALY": "JOBS", "UKRAINE": "WAR",
+             "FAITH": "WEATHER", "GAMBIA": "POLITICS",
+             "S. AFRICA": "WEATHER", "AUSTRALIA": "RETAIL",
+             "FOOTBALL": "ECONOMY", "MERCOSUR": "ECONOMY"}.get(cat, "WAR")))
+        d.text((x + f_cat.getlength(cat) + 6, y), text, font=f_item,
+               fill=INK)
+
+    # ---- footer (932–1024): date check + badge legend
+    d.line([(0, 932), (W, 932)], fill=RULE, width=1)
+    f_dc = F_SANS(13)
+    dc_lines = wrap("DATE CHECK — not 4 December, so left out: " + DATE_CHECK,
+                    f_dc, W - 32)
+    y = 940
+    for line in dc_lines[:2]:
+        # keep the label red on the first line
+        if line.startswith("DATE CHECK"):
+            lab_w = f_dc.getlength("DATE CHECK — ")
+            d.text((16, y), "DATE CHECK — ", font=F_SANS_B(13), fill=RED)
+            d.text((16 + lab_w + 4, y), line[len("DATE CHECK — "):], font=f_dc,
+                   fill=GREY_TEXT)
+        else:
+            d.text((16, y), line, font=f_dc, fill=GREY_TEXT)
+        y += 17
+    # legend: coloured pills + meanings, one line
+    legend = [("CONFIRMED", "2+ outlets"), ("OFFICIAL", "govt or court record"),
+              ("CLAIM", "one side, unverified"), ("TODAY", "scheduled for 4 Dec")]
+    f_leg = F_SANS(11)
+    lx, ly = 16, 978
+    for label, meaning in legend:
+        f_b = F_SANS_B(10)
+        pw = int(f_b.getlength(label)) + 12
+        d.rounded_rectangle([lx, ly, lx + pw, ly + 16], radius=8,
+                            fill=BADGE[label])
+        d.text((lx + pw / 2, ly + 8), label, font=f_b, fill=WHITE,
+               anchor="mm")
+        lx += pw + 5
+        tw = f_leg.getlength(meaning)
+        d.text((lx, ly + 2), meaning, font=f_leg, fill=GREY_TEXT)
+        lx += int(tw) + 14
+    d.text((lx, ly + 2), "· drawings are illustrations, not photos",
+           font=f_leg, fill=GREY_TEXT)
+
+    # rounded corners on the whole card
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
     md.rounded_rectangle([0, 0, W, H], radius=28, fill=255)
